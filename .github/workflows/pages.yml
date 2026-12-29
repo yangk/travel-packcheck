@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -23,6 +23,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Run tests
+        run: npm test
+      - name: Stamp cache version
+        run: |
+          set -e
+          VERSION="${GITHUB_SHA::8}"
+          sed -i -E "s/packcheck-shell-v[0-9]+/packcheck-shell-${VERSION}/g" web/sw.js web/app.js
+          grep -n "packcheck-shell-" web/sw.js web/app.js
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

@@ -4,7 +4,7 @@
   const app = document.getElementById('app');
   const modal = document.getElementById('modal');
   const warning = document.getElementById('storage-warning');
-  let state, storageBlocked = false, rawStorage = '', filter = 'all', search = '', offlineReady = false, updating = false, toastTimer;
+  let state, storageBlocked = false, rawStorage = '', filter = 'all', search = '', offlineReady = false, updating = false, updatePending = false, lastUpdateCheck = 0, toastTimer;
   const collapsed = new Set();
   const el = (tag, attrs = {}, ...children) => {
     const node = document.createElement(tag);
@@ -448,23 +448,24 @@
   window.addEventListener('online', updateOfflineStatus); window.addEventListener('offline', updateOfflineStatus);
   render();
   async function refreshCacheStatus() {
-    try { const cache = await caches.open('packcheck-shell-v16'); offlineReady = Boolean(await cache.match(new URL('./index.html', location.href).href)); }
+    try { const cache = await caches.open('packcheck-shell-v17'); offlineReady = Boolean(await cache.match(new URL('./index.html', location.href).href)); }
     catch { offlineReady = false; }
     updateOfflineStatus();
   }
-  async function checkForUpdate(btn) {
+  async function checkForUpdate(btn, auto = false) {
     if (updating) return;
-    if (!navigator.onLine) { notify('当前离线，请联网后再检查更新。'); return; }
-    if (!('serviceWorker' in navigator) || !window.isSecureContext) { location.reload(); return; }
+    if (!navigator.onLine) { if (!auto) notify('当前离线，请联网后再检查更新。'); return; }
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) { if (!auto) location.reload(); return; }
     updating = true;
+    lastUpdateCheck = Date.now();
     if (btn) btn.disabled = true;
-    notify('正在检查更新…');
+    if (!auto) notify('正在检查更新…');
     let settled = false;
     const finish = (message, reload = false) => {
       if (settled) return;
       settled = true; updating = false;
       if (btn && btn.isConnected) btn.disabled = false;
-      if (reload) location.reload(); else if (message) notify(message);
+      if (reload) location.reload(); else if (message && !auto) notify(message);
     };
     const timer = setTimeout(() => finish('检查更新超时，请稍后重试。'), 15000);
     try {
@@ -481,8 +482,26 @@
     }
   }
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (updating) location.reload(); else refreshCacheStatus(); });
-    navigator.serviceWorker.register('./sw.js').then(async () => { await navigator.serviceWorker.ready; await refreshCacheStatus(); }).catch(() => {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    const autoCheck = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine || !hadController || Date.now() - lastUpdateCheck < 60000) return;
+      checkForUpdate(null, true);
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (updating) { location.reload(); return; }
+      refreshCacheStatus();
+      if (!hadController) return;
+      if (modal.open) { updatePending = true; notify('已获取新版本，关闭弹窗后自动刷新。'); return; }
+      location.reload();
+    });
+    modal.addEventListener('close', () => { if (updatePending) location.reload(); });
+    document.addEventListener('visibilitychange', autoCheck);
+    window.addEventListener('online', autoCheck);
+    navigator.serviceWorker.register('./sw.js').then(async () => {
+      await navigator.serviceWorker.ready;
+      await refreshCacheStatus();
+      if (hadController) setTimeout(() => checkForUpdate(null, true), 500);
+    }).catch(() => {
       offlineReady = false; updateOfflineStatus(); notify('离线资源加载失败，请联网后重新打开。');
     });
   }
