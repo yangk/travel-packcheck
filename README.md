@@ -16,4 +16,4 @@ npm test    # 模型单元测试
 
 ## GitHub Pages 部署
 
-推送到 `main` 分支后，GitHub Actions 会自动把 `web/` 目录发布到 GitHub Pages。部署配置见 `.github/workflows/pages.yml`。
+推送到 `main` 后，GitHub Actions 会先运行测试，再自动把 `web/` 目录发布到 GitHub Pages；部署时会用提交 SHA 自动生成离线缓存版本。部署配置见 `.github/workflows/pages.yml`。
