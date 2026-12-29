@@ -1,0 +1,10 @@
+{
+  "name": "packcheck",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node --test model.test.cjs",
+    "icons": "node build-icons.cjs"
+  }
+}
